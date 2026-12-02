@@ -14,6 +14,31 @@ const ROLES = {
   ST: { positions: ['ST'], key: ['finishing', 'composure', 'off_the_ball', 'first_touch', 'anticipation', 'acceleration'], sec: ['pace', 'dribbling', 'heading', 'decisions', 'technique', 'strength', 'jumping_reach'] },
 };
 
+// Detailed FM tactical roles (usable in roleScore / search_players without bloating default role lists).
+const TACTICAL_ROLES = {
+  SK: { positions: ['GK'], key: ['reflexes', 'one_on_ones', 'rushing_out', 'kicking', 'passing', 'anticipation', 'decisions'], sec: ['handling', 'command_of_area', 'communication', 'composure', 'concentration', 'first_touch', 'agility', 'acceleration'] },
+  CD: { positions: ['DC'], key: ['tackling', 'marking', 'heading', 'positioning', 'jumping_reach', 'strength'], sec: ['anticipation', 'concentration', 'decisions', 'composure', 'bravery', 'pace'] },
+  BPD: { positions: ['DC'], key: ['tackling', 'marking', 'positioning', 'passing', 'composure', 'decisions', 'heading'], sec: ['first_touch', 'technique', 'vision', 'anticipation', 'concentration', 'jumping_reach', 'strength', 'pace'] },
+  WB: { positions: ['DL', 'DR', 'WBL', 'WBR'], key: ['pace', 'acceleration', 'stamina', 'work_rate', 'crossing', 'dribbling', 'off_the_ball'], sec: ['tackling', 'positioning', 'first_touch', 'technique', 'teamwork', 'anticipation', 'decisions', 'agility'] },
+  IWB: { positions: ['DL', 'DR', 'WBL', 'WBR'], key: ['passing', 'decisions', 'first_touch', 'positioning', 'tackling', 'teamwork', 'work_rate'], sec: ['composure', 'anticipation', 'concentration', 'stamina', 'technique', 'vision', 'marking', 'acceleration'] },
+  DLP: { positions: ['DM', 'MC'], key: ['passing', 'vision', 'first_touch', 'technique', 'composure', 'decisions', 'teamwork'], sec: ['anticipation', 'positioning', 'off_the_ball', 'balance', 'tackling', 'concentration'] },
+  BWM: { positions: ['DM', 'MC'], key: ['tackling', 'work_rate', 'stamina', 'aggression', 'bravery', 'teamwork'], sec: ['marking', 'anticipation', 'positioning', 'concentration', 'strength', 'pace', 'acceleration'] },
+  A: { positions: ['DM'], key: ['tackling', 'marking', 'positioning', 'anticipation', 'concentration', 'decisions'], sec: ['composure', 'teamwork', 'strength', 'heading', 'passing', 'work_rate'] },
+  SV: { positions: ['DM'], key: ['work_rate', 'stamina', 'off_the_ball', 'tackling', 'passing', 'anticipation', 'pace'], sec: ['finishing', 'long_shots', 'first_touch', 'decisions', 'positioning', 'composure', 'acceleration', 'strength'] },
+  BBM: { positions: ['MC'], key: ['stamina', 'work_rate', 'passing', 'tackling', 'off_the_ball', 'teamwork'], sec: ['decisions', 'anticipation', 'first_touch', 'dribbling', 'finishing', 'positioning', 'strength', 'pace'] },
+  MEZ: { positions: ['MC'], key: ['passing', 'dribbling', 'off_the_ball', 'technique', 'work_rate', 'acceleration'], sec: ['vision', 'first_touch', 'decisions', 'composure', 'flair', 'long_shots', 'stamina', 'balance'] },
+  AP: { positions: ['MC', 'AMC', 'AML', 'AMR'], key: ['passing', 'vision', 'technique', 'first_touch', 'decisions', 'composure', 'flair'], sec: ['dribbling', 'off_the_ball', 'teamwork', 'anticipation', 'agility', 'balance'] },
+  SS: { positions: ['AMC'], key: ['finishing', 'off_the_ball', 'anticipation', 'composure', 'dribbling', 'acceleration', 'pace'], sec: ['first_touch', 'decisions', 'work_rate', 'stamina', 'agility', 'balance', 'passing'] },
+  IF: { positions: ['AML', 'AMR'], key: ['dribbling', 'finishing', 'acceleration', 'pace', 'off_the_ball', 'technique'], sec: ['first_touch', 'composure', 'anticipation', 'agility', 'flair', 'passing', 'long_shots'] },
+  IW: { positions: ['AML', 'AMR', 'ML', 'MR'], key: ['dribbling', 'passing', 'crossing', 'acceleration', 'pace', 'technique'], sec: ['first_touch', 'vision', 'off_the_ball', 'decisions', 'agility', 'flair', 'work_rate'] },
+  AF: { positions: ['ST'], key: ['finishing', 'dribbling', 'first_touch', 'off_the_ball', 'composure', 'acceleration', 'pace'], sec: ['anticipation', 'decisions', 'technique', 'agility', 'balance', 'work_rate'] },
+  PF: { positions: ['ST'], key: ['work_rate', 'stamina', 'aggression', 'bravery', 'off_the_ball', 'pace', 'acceleration'], sec: ['finishing', 'composure', 'anticipation', 'decisions', 'teamwork', 'strength', 'first_touch'] },
+  DLF: { positions: ['ST'], key: ['first_touch', 'passing', 'technique', 'off_the_ball', 'decisions', 'composure', 'teamwork'], sec: ['finishing', 'vision', 'anticipation', 'strength', 'balance', 'dribbling'] },
+  TF: { positions: ['ST'], key: ['heading', 'jumping_reach', 'strength', 'bravery', 'balance', 'first_touch'], sec: ['finishing', 'off_the_ball', 'composure', 'anticipation', 'teamwork', 'passing'] },
+};
+
+const ALL_ROLES = { ...ROLES, ...TACTICAL_ROLES };
+
 // Best-XI slots used to compare squads (display order).
 const XI = [['GK', 1], ['FB', 2], ['CB', 2], ['DM', 1], ['CM', 1], ['AM', 1], ['W', 2], ['ST', 1]];
 // Fill order: specialist slots first, so a natural striker is not used up on the
@@ -72,14 +97,26 @@ function slim(parsed, file) {
 }
 
 function roleScore(p, role) {
-  const r = ROLES[role];
+  const r = ALL_ROLES[role];
+  if (!r) return 0;
   let sum = 0, n = 0;
   for (const k of r.key) { sum += 2 * (p.attributes[k] || 0); n += 2; }
   for (const k of r.sec) { sum += p.attributes[k] || 0; n += 1; }
   return sum / n;
 }
 
-const roleRating = (p, role) => Math.max(...ROLES[role].positions.map((x) => (p.positions && p.positions[x]) || 0));
+const roleRating = (p, role) => {
+  const r = ALL_ROLES[role];
+  return r ? Math.max(...r.positions.map((x) => (p.positions && p.positions[x]) || 0)) : 0;
+};
+
+// Looks up any visible, hidden, or personality attribute (1-20) on a player.
+function getAttr(p, key) {
+  const k = String(key).trim().toLowerCase().replace(/\s+/g, '_');
+  if (p.attributes && p.attributes[k] != null) return p.attributes[k];
+  if (p.personality && p.personality[k] != null) return p.personality[k];
+  return null;
+}
 
 // Roles a player can play (rating >= min), best score first.
 function rolesOf(p, min = 15) {
@@ -176,37 +213,62 @@ const SORTS = {
 // Filters and ranks players. `role` restricts to players rated >= min_rating there
 // and makes role score available for sorting.
 function search(data, f = {}) {
-  const role = f.role && ROLES[f.role] ? f.role : null;
+  const role = f.role && ALL_ROLES[f.role] ? f.role : null;
   const minRating = f.min_rating ?? 15;
   const club = f.club ? findClubName(data, f.club) : null;
   const exclude = f.exclude_club ? findClubName(data, f.exclude_club) : null;
   const nation = f.nation ? fold(f.nation) : null;
   const buyer = f.realistic_for ? findClubName(data, f.realistic_for) : null;
   const buyerRep = buyer ? clubReputation(data, buyer) : null;
-  let rows = data.players.filter((p) => {
-    if (buyerRep != null && (p.club === buyer || !likelyToSign(data, p, buyerRep))) return false;
-    if (role && roleRating(p, role) < minRating) return false;
-    if (f.positions && !f.positions.some((x) => (p.positions[x] || 0) >= minRating)) return false;
-    if (f.min_ca != null && p.ca < f.min_ca) return false;
-    if (f.max_ca != null && p.ca > f.max_ca) return false;
-    if (f.min_pa != null && p.pa < f.min_pa) return false;
-    if (f.min_age != null && (p.age == null || p.age < f.min_age)) return false;
-    if (f.max_age != null && (p.age == null || p.age >= f.max_age + 1)) return false;
-    // A budget filter needs a known price; free agents cost nothing.
-    if (f.max_value != null && !(isFreeAgent(p) || (p.value != null && p.value <= f.max_value))) return false;
-    if (f.min_value != null && !(p.value != null && p.value >= f.min_value)) return false;
-    if (f.max_wage != null && p.wage != null && p.wage > f.max_wage) return false;
-    if (f.max_price_index != null) { const i = priceIndex(data, p); if (i == null || i > f.max_price_index) return false; }
-    if (f.free_agents_only && !isFreeAgent(p)) return false;
-    if (club && p.club !== club) return false;
-    if (exclude && p.club === exclude) return false;
-    if (nation && fold(p.nation) !== nation) return false;
-    return true;
-  });
+  const contractCap = f.contract_until
+    ? (/^\d{4}$/.test(String(f.contract_until).trim()) ? `${String(f.contract_until).trim()}-12-31` : String(f.contract_until).trim())
+    : null;
+  const foot = f.foot ? String(f.foot).toLowerCase() : null;
+  const minAttrs = f.min_attrs ? Object.entries(f.min_attrs) : [];
+  const maxAttrs = f.max_attrs ? Object.entries(f.max_attrs) : [];
+
+  // Build ordered predicates so we can diagnose bottlenecks when 0 players match.
+  const filters = [];
+  if (club) filters.push(['club', (p) => p.club === club]);
+  if (exclude) filters.push(['exclude_club', (p) => p.club !== exclude]);
+  if (nation) filters.push(['nation', (p) => fold(p.nation) === nation]);
+  if (role) filters.push([`role=${role}`, (p) => roleRating(p, role) >= minRating]);
+  if (f.positions) filters.push(['positions', (p) => f.positions.some((x) => (p.positions[x] || 0) >= minRating)]);
+  if (f.min_ca != null) filters.push([`min_ca>=${f.min_ca}`, (p) => p.ca >= f.min_ca]);
+  if (f.max_ca != null) filters.push([`max_ca<=${f.max_ca}`, (p) => p.ca <= f.max_ca]);
+  if (f.min_pa != null) filters.push([`min_pa>=${f.min_pa}`, (p) => p.pa >= f.min_pa]);
+  if (f.min_age != null) filters.push([`min_age>=${f.min_age}`, (p) => p.age != null && p.age >= f.min_age]);
+  if (f.max_age != null) filters.push([`max_age<=${f.max_age}`, (p) => p.age != null && p.age < f.max_age + 1]);
+  if (f.free_agents_only) filters.push(['free_agents_only', (p) => isFreeAgent(p)]);
+  if (f.max_value != null) filters.push([`max_value<=${f.max_value}`, (p) => isFreeAgent(p) || (p.value != null && p.value <= f.max_value)]);
+  if (f.min_value != null) filters.push([`min_value>=${f.min_value}`, (p) => p.value != null && p.value >= f.min_value]);
+  if (f.max_wage != null) filters.push([`max_wage<=${f.max_wage}`, (p) => p.wage == null || p.wage <= f.max_wage]);
+  if (f.max_price_index != null) filters.push([`max_price_index<=${f.max_price_index}`, (p) => { const i = priceIndex(data, p); return i != null && i <= f.max_price_index; }]);
+  if (contractCap) filters.push([`contract_until<=${contractCap}`, (p) => p.contractEnd != null && p.contractEnd <= contractCap]);
+  if (foot) filters.push([`foot=${foot}`, (p) => {
+    const pf = (p.foot || '').toLowerCase();
+    return foot === 'either' ? pf === 'either' : pf === foot || pf === 'either';
+  }]);
+  if (f.min_height != null) filters.push([`min_height>=${f.min_height}`, (p) => p.height != null && p.height >= f.min_height]);
+  if (buyerRep != null) filters.push([`realistic_for=${buyer}`, (p) => p.club !== buyer && likelyToSign(data, p, buyerRep)]);
+  for (const [k, v] of minAttrs) filters.push([`${k}>=${v}`, (p) => { const a = getAttr(p, k); return a != null && a >= v; }]);
+  for (const [k, v] of maxAttrs) filters.push([`${k}<=${v}`, (p) => { const a = getAttr(p, k); return a != null && a <= v; }]);
+
+  let rows = data.players;
+  let bottleneck = null;
+  for (const [name, fn] of filters) {
+    const before = rows.length;
+    rows = rows.filter(fn);
+    if (rows.length === 0 && before > 0 && !bottleneck) {
+      bottleneck = { filter: name, before, after: 0 };
+      break;
+    }
+  }
+
   const sort = f.sort || (role ? 'role' : 'ca');
   const key = sort === 'role' && role ? (p) => roleScore(p, role) : (p) => (SORTS[sort] || SORTS.ca)(data, p);
   rows = rows.map((p) => ({ p, k: key(p) })).sort((a, b) => b.k - a.k || b.p.ca - a.p.ca).map((x) => x.p);
-  return { total: rows.length, club, exclude, buyer, buyerRep, rows: rows.slice(0, Math.min(f.limit || 20, 100)) };
+  return { total: rows.length, club, exclude, buyer, buyerRep, bottleneck, rows: rows.slice(0, Math.min(f.limit || 20, 100)) };
 }
 
 // Best XI by slot: each player is used once; specialist slots are filled first.
@@ -256,4 +318,70 @@ function similar(data, ref, f = {}) {
   return rows.map((r) => ({ ...r.p, similarity: mode === 'attributes' ? 1 - r.d : null }));
 }
 
-module.exports = { ROLES, XI, REP_MARGIN, fold, slim, isFreeAgent, clubReputation, likelyToSign, roleScore, roleRating, rolesOf, valueMedians, priceIndex, findClubName, findPlayers, search, bestXI, similar };
+const DIFF_SKIP_ATTRS = new Set(['left_foot', 'right_foot']);
+
+// Compares players between two saves (matched by uid) to track CA and attribute development.
+function diffSaves(oldData, newData, opts = {}) {
+  const clubName = opts.club ? (findClubName(newData, opts.club) || findClubName(oldData, opts.club)) : null;
+  if (opts.club && !clubName) return { club: null, rows: [], total: 0 };
+
+  const oldByUid = new Map();
+  for (const p of oldData.players) oldByUid.set(p.uid, p);
+
+  let targetUids = null;
+  if (opts.names && opts.names.length) {
+    targetUids = new Set();
+    for (const q of opts.names) {
+      const hit = findPlayers(newData, q)[0];
+      if (hit) targetUids.add(hit.uid);
+    }
+  }
+
+  const belongsToClub = (p) => p.club === clubName || (p.loanFrom && p.loanFrom.club === clubName);
+  const rows = [];
+  for (const np of newData.players) {
+    if (targetUids && !targetUids.has(np.uid)) continue;
+    if (clubName && !belongsToClub(np)) continue;
+    const op = oldByUid.get(np.uid);
+    if (!op) continue;
+
+    const caDiff = np.ca - op.ca;
+    if (opts.min_ca_change != null && Math.abs(caDiff) < opts.min_ca_change) continue;
+
+    const changes = [];
+    for (const [k, v] of Object.entries(np.attributes || {})) {
+      if (DIFF_SKIP_ATTRS.has(k)) continue;
+      if (np.best !== 'GK' && GK_ONLY.includes(k)) continue;
+      const ov = op.attributes && op.attributes[k];
+      if (ov != null && v !== ov) changes.push({ key: k, from: ov, to: v, diff: v - ov });
+    }
+    if (np.personality && op.personality) {
+      for (const [k, v] of Object.entries(np.personality)) {
+        const ov = op.personality[k];
+        if (ov != null && v !== ov) changes.push({ key: k, from: ov, to: v, diff: v - ov });
+      }
+    }
+    changes.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff) || b.diff - a.diff);
+
+    if (!targetUids && caDiff === 0 && changes.length === 0) continue;
+    rows.push({
+      uid: np.uid,
+      name: np.name,
+      age: np.age,
+      best: np.best,
+      club: np.club,
+      loanedOut: Boolean(clubName && np.loanFrom && np.loanFrom.club === clubName && np.club !== clubName),
+      oldCa: op.ca,
+      newCa: np.ca,
+      pa: np.pa,
+      caDiff,
+      changes,
+    });
+  }
+
+  rows.sort((a, b) => b.caDiff - a.caDiff || b.changes.length - a.changes.length || b.newCa - a.newCa);
+  const limit = Math.min(opts.limit || 30, 100);
+  return { club: clubName, total: rows.length, rows: rows.slice(0, limit) };
+}
+
+module.exports = { ROLES, TACTICAL_ROLES, ALL_ROLES, XI, REP_MARGIN, fold, slim, isFreeAgent, clubReputation, likelyToSign, roleScore, roleRating, rolesOf, getAttr, valueMedians, priceIndex, findClubName, findPlayers, search, bestXI, similar, diffSaves };

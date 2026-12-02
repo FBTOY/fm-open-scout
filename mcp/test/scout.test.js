@@ -166,3 +166,58 @@ test('projection grows attributes towards stronger peers, never down', () => {
   assert.equal(v.attributes.pace.ceiling, 10); // physical does not grow at 30
   assert.ok(v.attributes.decisions.ceiling > 10);
 });
+
+test('tactical roles score role-specific attributes and work in search', () => {
+  const bpd = player({ name: 'Ball Playing', positions: { DC: 20 }, attrs: { passing: 18, composure: 17, vision: 16, tackling: 15 } });
+  const stopper = player({ name: 'Stopper', positions: { DC: 20 }, attrs: { passing: 7, composure: 9, vision: 6, tackling: 16 } });
+  assert.ok(scout.roleScore(bpd, 'BPD') > scout.roleScore(stopper, 'BPD'));
+  const r = scout.search({ players: [stopper, bpd] }, { role: 'BPD' });
+  assert.deepEqual(r.rows.map((p) => p.name), ['Ball Playing', 'Stopper']);
+});
+
+test('fine-grained search filters by attributes, personality, contract, foot and height', () => {
+  const p1 = { ...player({ name: 'Match', positions: { DL: 20 }, contractEnd: '2026-06-30', attrs: { pace: 16, injury_proneness: 6 }, personality: { professionalism: 16 } }), foot: 'Left', height: 180 };
+  const p2 = { ...player({ name: 'Glass', positions: { DL: 20 }, contractEnd: '2026-06-30', attrs: { pace: 16, injury_proneness: 16 }, personality: { professionalism: 16 } }), foot: 'Left', height: 180 };
+  const p3 = { ...player({ name: 'LongContract', positions: { DL: 20 }, contractEnd: '2029-06-30', attrs: { pace: 16, injury_proneness: 6 }, personality: { professionalism: 16 } }), foot: 'Left', height: 180 };
+  const p4 = { ...player({ name: 'RightFoot', positions: { DL: 20 }, contractEnd: '2026-06-30', attrs: { pace: 16, injury_proneness: 6 }, personality: { professionalism: 16 } }), foot: 'Right', height: 180 };
+  const p5 = { ...player({ name: 'Short', positions: { DL: 20 }, contractEnd: '2026-06-30', attrs: { pace: 16, injury_proneness: 6 }, personality: { professionalism: 16 } }), foot: 'Either', height: 168 };
+  // Fix contractEnd on player() helper override
+  p1.contractEnd = '2026-06-30';
+  p2.contractEnd = '2026-06-30';
+  p3.contractEnd = '2029-06-30';
+  p4.contractEnd = '2026-06-30';
+  p5.contractEnd = '2026-06-30';
+  const r = scout.search({ players: [p1, p2, p3, p4, p5] }, {
+    role: 'WB',
+    contract_until: '2026',
+    foot: 'left',
+    min_height: 175,
+    min_attrs: { pace: 15, professionalism: 14 },
+    max_attrs: { injury_proneness: 10 },
+  });
+  assert.deepEqual(r.rows.map((p) => p.name), ['Match']);
+
+  // Zero-match bottleneck diagnosis
+  const empty = scout.search({ players: [p1, p2] }, { min_attrs: { pace: 15 }, max_attrs: { injury_proneness: 3 } });
+  assert.equal(empty.total, 0);
+  assert.equal(empty.bottleneck.filter, 'injury_proneness<=3');
+  assert.equal(empty.bottleneck.before, 2);
+});
+
+test('diffSaves tracks CA, attribute and personality changes including loaned-out players', () => {
+  const oldA = { ...player({ name: 'Wonderkid', club: 'Club A', ca: 100, pa: 150, attrs: { finishing: 12, determination: 10 }, personality: { professionalism: 12 } }), uid: 101 };
+  const newA = { ...player({ name: 'Wonderkid', club: 'Club A', ca: 108, pa: 150, attrs: { finishing: 14, determination: 12 }, personality: { professionalism: 14 } }), uid: 101 };
+  const oldLoan = { ...player({ name: 'Loanee', club: 'Club A', ca: 90, pa: 130, attrs: { pace: 13 } }), uid: 102 };
+  const newLoan = { ...player({ name: 'Loanee', club: 'Club B', ca: 95, pa: 130, attrs: { pace: 14 } }), uid: 102, loanFrom: { club: 'Club A', until: '2026-06-30' } };
+  const oldStatic = { ...player({ name: 'Static', club: 'Club A', ca: 120, pa: 120 }), uid: 103 };
+  const newStatic = { ...player({ name: 'Static', club: 'Club A', ca: 120, pa: 120 }), uid: 103 };
+
+  const diff = scout.diffSaves({ players: [oldA, oldLoan, oldStatic] }, { players: [newA, newLoan, newStatic] }, { club: 'Club A' });
+  assert.equal(diff.total, 2);
+  assert.deepEqual(diff.rows.map((r) => [r.name, r.caDiff, r.loanedOut]), [
+    ['Wonderkid', 8, false],
+    ['Loanee', 5, true],
+  ]);
+  assert.ok(diff.rows[0].changes.some((c) => c.key === 'finishing' && c.diff === 2));
+  assert.ok(diff.rows[0].changes.some((c) => c.key === 'professionalism' && c.diff === 2));
+});

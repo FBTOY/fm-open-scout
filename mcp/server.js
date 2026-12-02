@@ -40,21 +40,24 @@ function playerRow(data, p, role) {
 }
 const PLAYER_HEADERS = (role) => ['Player', 'CA/PA', 'Age', 'Pos', role ? `${role} score` : 'Best roles', 'Club', 'Value', 'Price vs usual', 'Wage'];
 
+// Resolves a save name/path (or newest) to { path, modified }.
+function resolveSave(save, saves = listSaves()) {
+  if (save) {
+    const q = scout.fold(save);
+    let target = saves.find((s) => s.path === save) || saves.find((s) => scout.fold(s.name) === q) || saves.find((s) => scout.fold(s.path).includes(q));
+    if (!target && require('fs').existsSync(save)) target = { path: save, modified: require('fs').statSync(save).mtime };
+    if (!target) throw new Error(`no save matching "${save}". Use list_saves.`);
+    return target;
+  }
+  if (current) return saves.find((s) => s.path === current.path) || current;
+  if (!saves[0]) throw new Error('no .fm saves found. Set FM_SAVE_DIRS or pass a save path.');
+  return saves[0];
+}
+
 // Loads the requested save, or the newest one; reloads when the file changed.
 async function ensure(save) {
   const saves = listSaves();
-  let target;
-  if (save) {
-    const q = scout.fold(save);
-    target = saves.find((s) => s.path === save) || saves.find((s) => scout.fold(s.name) === q) || saves.find((s) => scout.fold(s.path).includes(q));
-    if (!target && require('fs').existsSync(save)) target = { path: save, modified: require('fs').statSync(save).mtime };
-    if (!target) throw new Error(`no save matching "${save}". Use list_saves.`);
-  } else if (current) {
-    target = saves.find((s) => s.path === current.path) || current;
-  } else {
-    target = saves[0];
-    if (!target) throw new Error('no .fm saves found. Set FM_SAVE_DIRS or pass a save path.');
-  }
+  const target = resolveSave(save, saves);
   if (!current || current.path !== target.path || +current.modified !== +target.modified) {
     current = { data: await loadSave(target.path), path: target.path, modified: target.modified };
   }
@@ -88,10 +91,11 @@ tool('load_save', 'Parse a save (the newest by default) and make it the current 
   return text(`${header(data)}${warn}${note}${QUIET ? '' : `\n\n${DONATE}`}`);
 });
 
-const roleEnum = z.enum(Object.keys(scout.ROLES));
+const roleEnum = z.enum(Object.keys(scout.ALL_ROLES));
+const attrFilter = z.record(z.string(), z.number()).optional();
 tool('search_players',
-  'Search players with filters and ranking. Roles: GK, CB, FB, DM, CM, AM, W, ST (role score = attribute fit for the role, 1-20). '
-  + 'Sort by ca, pa, role, value (cheapest first), bargain (lowest price relative to players of the same CA) or potential_gap (PA-CA). Values are the save\'s own estimate in GBP.',
+  'Search players with filters and ranking. Roles: GK, CB, FB, DM, CM, AM, W, ST or tactical roles SK, CD, BPD, WB, IWB, DLP, BWM, A, SV, BBM, MEZ, AP, SS, IF, IW, AF, PF, DLF, TF. '
+  + 'Sort by ca, pa, role, value, bargain or potential_gap. Values in GBP.',
   {
     save: saveArg,
     role: roleEnum.optional(),
@@ -103,6 +107,11 @@ tool('search_players',
     max_wage: z.number().optional().describe('GBP per week'),
     max_price_index: z.number().optional().describe('Only players priced at most this share of the usual price for their CA (0.35 = undervalued)'),
     free_agents_only: z.boolean().optional(),
+    contract_until: z.string().optional().describe('Contract expiring on or before this year/date, e.g. "2026" or "2026-06-30"'),
+    foot: z.enum(['left', 'right', 'either']).optional(),
+    min_height: z.number().int().optional().describe('cm'),
+    min_attrs: attrFilter.describe('Min attribute/personality thresholds (1-20), e.g. {"pace":14,"professionalism":14}'),
+    max_attrs: attrFilter.describe('Max attribute/personality thresholds (1-20), e.g. {"injury_proneness":10,"controversy":8}'),
     club: z.string().optional(), exclude_club: z.string().optional(), nation: z.string().optional(),
     realistic_for: z.string().optional().describe('Your club: keep only players likely to consider joining it (their reputation and their club\'s are at most slightly above yours). Players far above your club\'s reputation usually refuse to talk.'),
     sort: z.enum(['ca', 'pa', 'role', 'value', 'bargain', 'potential_gap']).optional(),
@@ -114,7 +123,17 @@ tool('search_players',
     if (args.club && !r.club) return fail(`no club matching "${args.club}"`);
     if (args.realistic_for && !r.buyer) return fail(`no club matching "${args.realistic_for}"`);
     const realistic = r.buyer ? `\nOnly players likely to consider ${r.buyer} (club reputation ${r.buyerRep}; players and their clubs up to ${r.buyerRep + scout.REP_MARGIN}). An estimate, not FM's own rule.` : '';
-    return text(`${header(data)}${realistic}\n${r.total} match, showing ${r.rows.length}.\n\n${table(PLAYER_HEADERS(args.role), r.rows.map((p) => playerRow(data, p, args.role)))}${note}`);
+    if (r.rows.length === 0) {
+      const hint = r.bottleneck ? `\nBottleneck: "${r.bottleneck.filter}" reduced ${r.bottleneck.before} candidates to 0.` : '';
+      return text(`${header(data)}${realistic}\n0 match.${hint}${note}`);
+    }
+    const attrKeys = [...new Set([...Object.keys(args.min_attrs || {}), ...Object.keys(args.max_attrs || {})])];
+    const headers = [...PLAYER_HEADERS(args.role), ...(attrKeys.length ? ['Filtered attrs'] : [])];
+    const rows = r.rows.map((p) => [
+      ...playerRow(data, p, args.role),
+      ...(attrKeys.length ? [attrKeys.map((k) => `${k.replace(/_/g, ' ')} ${scout.getAttr(p, k) ?? '?'}`).join(', ')] : []),
+    ]);
+    return text(`${header(data)}${realistic}\n${r.total} match, showing ${r.rows.length}.\n\n${table(headers, rows)}${note}`);
   });
 
 function pick(data, name) {
@@ -207,6 +226,39 @@ tool('project_player',
       '',
       '_Estimate only: actual development depends on training, match time, injuries and the game\'s randomness._',
     ].join('\n') + note);
+  });
+
+tool('compare_saves',
+  'Compare player CA and attribute/personality changes between an older save and a newer save (compact diff table).',
+  {
+    old_save: z.string().describe('Older save name or path (use list_saves)'),
+    new_save: saveArg,
+    club: z.string().optional().describe('Filter to a club (includes players loaned out from this club)'),
+    names: z.array(z.string()).max(30).optional().describe('Specific player names to track'),
+    min_ca_change: z.number().int().min(0).optional().describe('Minimum absolute CA change to include'),
+    limit: z.number().int().min(1).max(100).optional(),
+  },
+  async ({ old_save, new_save, club, names, min_ca_change, limit }) => {
+    if (!club && (!names || !names.length)) return fail('provide club or names to keep diff focused');
+    const saves = listSaves();
+    const oldTarget = resolveSave(old_save, saves);
+    const newTarget = resolveSave(new_save, saves);
+    if (oldTarget.path === newTarget.path) return fail('old_save and new_save point to the same file');
+    const [oldData, newData] = await Promise.all([loadSave(oldTarget.path), loadSave(newTarget.path)]);
+    const r = scout.diffSaves(oldData, newData, { club, names, min_ca_change, limit });
+    if (club && !r.club) return fail(`no club matching "${club}"`);
+    const title = `**Diff**: ${oldData.version.current_date || '?'} → ${newData.version.current_date || '?'}${r.club ? ` (${r.club})` : ''}`;
+    if (!r.rows.length) return text(`${title}\nNo CA or attribute changes found.`);
+    const fmtDiff = (d) => (d > 0 ? `+${d}` : String(d));
+    const rows = r.rows.map((x) => [
+      x.loanedOut ? `${x.name} (loan: ${x.club || '?'})` : x.name,
+      x.age == null ? '?' : Math.floor(x.age),
+      x.best,
+      `${x.oldCa}→${x.newCa}/${x.pa}`,
+      fmtDiff(x.caDiff),
+      x.changes.slice(0, 6).map((c) => `${label(c.key)} ${fmtDiff(c.diff)}`).join(', ') || '-',
+    ]);
+    return text(`${title}\n${r.total} changed, showing ${r.rows.length}.\n\n${table(['Player', 'Age', 'Pos', 'CA/PA', 'ΔCA', 'Top changes'], rows)}`);
   });
 
 async function main() {
